@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tab — split the bill without the spreadsheet</title>
+<meta name="description" content="Item-level bill splitting with minimal settlements. Works offline, no account, state lives in the link.">
+<style>
+  :root{
+    --bg:#fbfaf7; --ink:#16181d; --dim:#6b7280; --line:#e6e2da; --card:#fff;
+    --accent:#1f6f5c; --accent2:#12463a; --warn:#b4451f; --shadow:0 1px 2px rgba(20,19,17,.05),0 8px 24px rgba(20,19,17,.05);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink)}
+  body{font:16px/1.55 ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans SC",sans-serif;padding-bottom:80px}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 20px 40px}
+  header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:4px}
+  h1{font-size:30px;margin:0;letter-spacing:-.5px}
+  h1 em{font-style:normal;color:var(--accent)}
+  .badge{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:#fff}
+  .sub{color:var(--dim);margin:8px 0 24px;max-width:720px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 4px;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--accent2)}
+  .hint{color:var(--dim);font-size:13px;margin:0 0 14px}
+  .people{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;min-height:36px}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:#eef5f2;color:var(--accent2);border:1px solid #cfe4dc;border-radius:999px;padding:6px 10px;font-size:14px}
+  .chip button{border:0;background:transparent;color:#7a9a8f;cursor:pointer;font-size:15px;line-height:1;padding:0}
+  .chip button:hover{color:var(--warn)}
+  .inline{display:flex;gap:8px}
+  input,select{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+  input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(31,111,92,.12)}
+  .grow{flex:1;min-width:0}
+  button.primary{background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer}
+  button.primary:hover{background:var(--accent2)}
+  button.ghost{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer;color:var(--dim)}
+  button.ghost:hover{color:var(--ink);border-color:#d5cfc3}
+  ul.items{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+  ul.items li{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fcfbf9}
+  .item-name{font-weight:600}
+  .item-shares{font-size:12.5px;color:var(--dim);margin-top:2px}
+  .item-price{font-variant-numeric:tabular-nums;font-weight:600}
+  .item-del{border:0;background:none;color:#c0b8ac;cursor:pointer;font-size:14px}
+  .item-del:hover{color:var(--warn)}
+  table{width:100%;border-collapse:collapse;font-size:14.5px}
+  th,td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line)}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pos{color:var(--accent)} .neg{color:var(--warn)}
+  .gap{margin:12px 0 4px;padding:9px 12px;border-radius:10px;background:#fdf1ec;border:1px solid #f3d3c6;color:#8a3c1e;font-size:13.5px}
+  .gap.ok{background:#eef5f2;border-color:#cfe4dc;color:var(--accent2)}
+  .settle{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px}
+  .settle li{display:flex;align-items:center;gap:10px;background:#eef5f2;border:1px solid #cfe4dc;border-radius:10px;padding:10px 12px}
+  .arrow{color:var(--accent);font-weight:700}
+  .amount{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
+  .empty{color:var(--dim);font-size:14px;padding:10px 0}
+  .totals{display:flex;gap:18px;flex-wrap:wrap;margin:6px 0 0;font-size:14px;color:var(--dim)}
+  .totals b{color:var(--ink);font-size:16px;font-variant-numeric:tabular-nums}
+  footer{margin-top:26px;color:var(--dim);font-size:13px;line-height:1.8}
+  .row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+  @media print{ body{background:#fff} .row-actions,.item-del,.badge,button{display:none!important} .card{box-shadow:none;border-color:#ddd} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Tab<em>.</em></h1>
+    <span class="badge">offline · no account · the bill lives in the link</span>
+  </header>
+  <p class="sub">Split by item, not by guesswork. Add what everyone had, mark who shared it, then let Tab work out who owes whom — with the fewest possible transfers.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>People</h2>
+      <p class="hint">Everyone at the table.</p>
+      <div class="people" id="people"></div>
+      <div class="inline">
+        <input id="personInput" class="grow" placeholder="Add a name and press Enter" autocomplete="off">
+        <button class="primary" id="addPerson">Add</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Tax &amp; tip</h2>
+      <p class="hint">Applied to each person in proportion to what they ordered.</p>
+      <div class="inline">
+        <label style="flex:1">Tax %<input id="tax" type="number" min="0" step="0.01" value="0" style="width:100%"></label>
+        <label style="flex:1">Tip %<input id="tip" type="number" min="0" step="0.01" value="0" style="width:100%"></label>
+      </div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:16px">
+    <h2>What was ordered</h2>
+    <p class="hint">Pick who shared each line. A shared bottle split four ways is one click each.</p>
+    <div class="inline">
+      <input id="itemName" class="grow" placeholder="Item (e.g. margherita)" autocomplete="off">
+      <input id="itemPrice" type="number" min="0" step="0.01" placeholder="0.00" style="width:110px">
+      <button class="primary" id="addItem">Add item</button>
+    </div>
+    <div id="sharerPicker" style="margin-top:10px"></div>
+    <ul class="items" id="items"></ul>
+    <div class="empty" id="itemsEmpty">Nothing yet.</div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>Who already paid</h2>
+    <p class="hint">One line per card tap — the person who put it on their card.</p>
+    <div class="inline">
+      <select id="payer" class="grow"></select>
+      <input id="payAmount" type="number" min="0" step="0.01" placeholder="Amount" style="width:120px">
+      <input id="payNote" class="grow" placeholder="What for (optional)" style="max-width:180px">
+      <button class="primary" id="addPay">Add payment</button>
+    </div>
+    <ul class="items" id="pays"></ul>
+    <div class="empty" id="paysEmpty">Nobody has paid yet.</div>
+  </section>
+
+  <section class="card" style="margin-top:16px">
+    <h2>The settlement</h2>
+    <div id="results"></div>
+    <div class="row-actions">
+      <button class="ghost" id="copyLink">Copy share link</button>
+      <button class="ghost" id="reset">Start over</button>
+      <button class="ghost" id="printBtn">Print</button>
+    </div>
+  </section>
+
+  <footer>
+    <b>Why item-level.</b> Equal splits punish the person who had a salad. Tab tracks each line and only asks for the money that moved.
+    <b>Why the link.</b> There is no server: the whole bill is encoded in the URL fragment, so a link is a bill you can text to the table.
+    <b>Rounding.</b> Cents are distributed so the totals always add up exactly.
+  </footer>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const money = (n) => (n < 0 ? "-" : "") + "$" + Math.abs(n).toFixed(2);
+  const uid = () => Math.random().toString(36).slice(2, 8);
+
+  let state = { people: [], items: [], pays: [], tax: 0, tip: 0, selected: [] };
+
+  // ---------- persistence in the URL ----------
+  function encode() {
+    const compact = {
+      p: state.people.map(p => p.name),
+      i: state.items.map(it => [it.name, it.price, it.sharers.map(s => state.people.findIndex(p => p.id === s)).filter(x => x >= 0)]),
+      y: state.pays.map(p => [state.people.findIndex(x => x.id === p.payer), p.amount, p.note]),
+      t: state.tax, g: state.tip
+    };
+    return btoa(unescape(encodeURIComponent(JSON.stringify(compact)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function decode(str) {
+    try {
+      const json = decodeURIComponent(escape(atob(str.replace(/-/g, "+").replace(/_/g, "/"))));
+      const c = JSON.parse(json);
+      state.people = c.p.map(n => ({ id: uid(), name: n }));
+      state.items = c.i.map(([n, pr, idx]) => ({ id: uid(), name: n, price: pr, sharers: idx.map(i => state.people[i]?.id).filter(Boolean) }));
+      state.pays = c.y.map(([pi, amt, note]) => ({ id: uid(), payer: state.people[pi]?.id || null, amount: amt, note: note || "" }));
+      state.tax = c.t || 0; state.tip = c.g || 0;
+      return true;
+    } catch { return false; }
+  }
+
+  // ---------- rendering ----------
+  function renderPeople() {
+    const el = $("#people");
+    el.innerHTML = state.people.map(p =>
+      `<span class="chip">${esc(p.name)}<button data-del="${p.id}" title="Remove">×</button></span>`).join("");
+    el.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+      const id = b.dataset.del;
+      state.people = state.people.filter(p => p.id !== id);
+      state.items.forEach(it => it.sharers = it.sharers.filter(s => s !== id));
+      state.pays = state.pays.filter(p => p.payer !== id);
+      state.selected = state.selected.filter(s => s !== id);
+      renderAll();
+    });
+    $("#payer").innerHTML = state.people.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    renderSharerPicker();
+  }
+
+  function renderSharerPicker() {
+    const el = $("#sharerPicker");
+    if (!state.people.length) { el.innerHTML = `<span class="empty">Add people first.</span>`; return; }
+    el.innerHTML = `<div class="people">${state.people.map(p =>
+      `<button class="chip" data-share="${p.id}" style="cursor:pointer;${state.selected.includes(p.id) ? "background:#1f6f5c;color:#fff;border-color:#1f6f5c" : ""}">${esc(p.name)}</button>`).join("")}</div>`;
+    el.querySelectorAll("[data-share]").forEach(b => b.onclick = () => {
+      const id = b.dataset.share;
+      state.selected = state.selected.includes(id) ? state.selected.filter(x => x !== id) : [...state.selected, id];
+      renderSharerPicker();
+    });
+  }
+
+  function renderItems() {
+    const el = $("#items");
+    el.innerHTML = state.items.map(it => {
+      const names = it.sharers.map(id => state.people.find(p => p.id === id)?.name).filter(Boolean);
+      return `<li>
+        <div><div class="item-name">${esc(it.name)}</div>
+        <div class="item-shares">${names.length ? esc(names.join(", ")) : "nobody yet"} — ${names.length ? (it.price / names.length).toFixed(2) : "0.00"} each</div></div>
+        <div style="display:flex;gap:10px;align-items:center"><span class="item-price">${money(it.price)}</span>
+        <button class="item-del" data-delitem="${it.id}">remove</button></div></li>`;
+    }).join("");
+    $("#itemsEmpty").style.display = state.items.length ? "none" : "block";
+    el.querySelectorAll("[data-delitem]").forEach(b => b.onclick = () => {
+      state.items = state.items.filter(i => i.id !== b.dataset.delitem); renderAll();
+    });
+  }
+
+  function renderPays() {
+    const el = $("#pays");
+    el.innerHTML = state.pays.map(p => {
+      const who = state.people.find(x => x.id === p.payer)?.name || "—";
+      return `<li><div><div class="item-name">${esc(who)}</div>${p.note ? `<div class="item-shares">${esc(p.note)}</div>` : ""}</div>
+        <div style="display:flex;gap:10px;align-items:center"><span class="item-price">${money(p.amount)}</span>
+        <button class="item-del" data-delpay="${p.id}">remove</button></div></li>`;
+    }).join("");
+    $("#paysEmpty").style.display = state.pays.length ? "none" : "block";
+    el.querySelectorAll("[data-delpay]").forEach(b => b.onclick = () => {
+      state.pays = state.pays.filter(p => p.id !== b.dataset.delpay); renderAll();
+    });
+  }
+
+  // ---------- maths ----------
+  function compute() {
+    const subtotal = state.items.reduce((s, i) => s + i.price, 0);
+    const rates = (state.tax + state.tip) / 100;
+    const owed = new Map(state.people.map(p => [p.id, 0]));
+    for (const it of state.items) {
+      const sharers = it.sharers.filter(id => owed.has(id));
+      if (!sharers.length) continue;
+      const each = it.price / sharers.length;
+      sharers.forEach(id => owed.set(id, owed.get(id) + each));
+    }
+    const total = subtotal * (1 + rates);
+    // allocate tax+tip proportionally, then fix rounding on the largest share
+    const entries = state.people.map(p => ({ id: p.id, name: p.name, base: owed.get(p.id), share: owed.get(p.id) * (1 + rates) }));
+    const cents = entries.map(e => Math.round(e.share * 100));
+    const drift = Math.round(total * 100) - cents.reduce((a, b) => a + b, 0);
+    if (drift !== 0 && cents.length) {
+      const idx = cents.indexOf(Math.max(...cents));
+      cents[idx] += drift;
+    }
+    entries.forEach((e, i) => e.cents = cents[i]);
+
+    const paid = new Map(state.people.map(p => [p.id, 0]));
+    state.pays.forEach(p => { if (paid.has(p.payer)) paid.set(p.payer, paid.get(p.payer) + p.amount); });
+
+    const net = entries.map(e => ({ ...e, paid: Math.round((paid.get(e.id) || 0) * 100), net: Math.round((paid.get(e.id) || 0) * 100) - e.cents }));
+    return { subtotal, total, entries, net, rates };
+  }
+
+  function settle(net) {
+    const debt = net.filter(x => x.net < -0.5).map(x => ({ ...x })).sort((a, b) => a.net - b.net);
+    const credit = net.filter(x => x.net > 0.5).map(x => ({ ...x })).sort((a, b) => b.net - a.net);
+    const moves = [];
+    let i = 0, j = 0;
+    while (i < debt.length && j < credit.length) {
+      const amount = Math.min(-debt[i].net, credit[j].net);
+      moves.push({ from: debt[i].name, to: credit[j].name, amount: amount / 100 });
+      debt[i].net += amount; credit[j].net -= amount;
+      if (Math.abs(debt[i].net) < 1) i++;
+      if (Math.abs(credit[j].net) < 1) j++;
+    }
+    return moves;
+  }
+
+  function renderResults() {
+    const el = $("#results");
+    if (!state.people.length) { el.innerHTML = `<div class="empty">Add people to begin.</div>`; return; }
+    const { subtotal, total, net, rates } = compute();
+    if (!state.items.length) { el.innerHTML = `<div class="empty">Add what was ordered.</div>`; return; }
+
+    const paidSum = state.pays.reduce((s, p) => s + p.amount, 0);
+    const gap = total - paidSum;
+    const gapNote = Math.abs(gap) < 0.005 ? ""
+      : gap > 0
+        ? `<div class="gap">Payments cover ${money(paidSum)} of ${money(total)} — <b>${money(gap)}</b> is still on the table.</div>`
+        : `<div class="gap ok">Payments exceed the bill by <b>${money(-gap)}</b> — someone is owed change.</div>`;
+
+    const rows = net.map(x => `<tr><td>${esc(x.name)}</td><td class="num">${money(x.cents / 100)}</td><td class="num">${money(x.paid / 100)}</td>
+      <td class="num ${x.net > 0.5 ? "pos" : x.net < -0.5 ? "neg" : ""}">${x.net > 0.5 ? "+" : ""}${money(x.net / 100)}</td></tr>`).join("");
+
+    const moves = settle(net);
+    const settleHtml = moves.length
+      ? `<ul class="settle">${moves.map(m => `<li><b>${esc(m.from)}</b><span class="arrow">→</span><b>${esc(m.to)}</b><span class="amount">${money(m.amount)}</span></li>`).join("")}</ul>`
+      : `<div class="empty">Everyone is square.</div>`;
+
+    el.innerHTML = `
+      <div class="totals">
+        <div>Subtotal <b>${money(subtotal)}</b></div>
+        <div>Tax + tip (${(rates * 100).toFixed(1)}%) <b>${money(total - subtotal)}</b></div>
+        <div>Total <b>${money(total)}</b></div>
+      </div>
+      ${gapNote}
+      <table>
+        <thead><tr><th>Person</th><th class="num">Owes</th><th class="num">Paid</th><th class="num">Balance</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <h2 style="margin-top:22px">Move this money</h2>
+      ${settleHtml}`;
+  }
+
+  function renderAll() { renderPeople(); renderItems(); renderPays(); renderResults(); }
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+  // ---------- events ----------
+  function addPerson() {
+    const v = $("#personInput").value.trim();
+    if (!v) return;
+    if (state.people.some(p => p.name.toLowerCase() === v.toLowerCase())) { $("#personInput").value = ""; return; }
+    state.people.push({ id: uid(), name: v });
+    $("#personInput").value = "";
+    renderAll();
+  }
+  $("#addPerson").onclick = addPerson;
+  $("#personInput").addEventListener("keydown", e => { if (e.key === "Enter") addPerson(); });
+
+  function addItem() {
+    const name = $("#itemName").value.trim() || "Item";
+    const price = parseFloat($("#itemPrice").value);
+    if (!(price > 0)) { $("#itemPrice").focus(); return; }
+    if (!state.selected.length) { $("#sharerPicker").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    state.items.push({ id: uid(), name, price, sharers: [...state.selected] });
+    $("#itemName").value = ""; $("#itemPrice").value = ""; state.selected = [];
+    renderAll();
+  }
+  $("#addItem").onclick = addItem;
+  $("#itemName").addEventListener("keydown", e => { if (e.key === "Enter") addItem(); });
+
+  function addPay() {
+    const payer = $("#payer").value;
+    const amount = parseFloat($("#payAmount").value);
+    if (!payer || !(amount > 0)) { $("#payAmount").focus(); return; }
+    state.pays.push({ id: uid(), payer, amount, note: $("#payNote").value.trim() });
+    $("#payAmount").value = ""; $("#payNote").value = "";
+    renderAll();
+  }
+  $("#addPay").onclick = addPay;
+  $("#payAmount").addEventListener("keydown", e => { if (e.key === "Enter") addPay(); });
+
+  $("#tax").addEventListener("input", e => { state.tax = parseFloat(e.target.value) || 0; renderResults(); });
+  $("#tip").addEventListener("input", e => { state.tip = parseFloat(e.target.value) || 0; renderResults(); });
+
+  $("#copyLink").onclick = async () => {
+    const url = location.origin + location.pathname + "#" + encode();
+    history.replaceState(null, "", "#" + encode());
+    try { await navigator.clipboard.writeText(url); $("#copyLink").textContent = "Copied ✓"; setTimeout(() => $("#copyLink").textContent = "Copy share link", 1600); }
+    catch { prompt("Copy this link:", url); }
+  };
+  $("#printBtn").onclick = () => window.print();
+  $("#reset").onclick = () => {
+    state = { people: [], items: [], pays: [], tax: 0, tip: 0, selected: [] };
+    history.replaceState(null, "", location.pathname);
+    $("#tax").value = 0; $("#tip").value = 0;
+    renderAll();
+  };
+
+  // ---------- boot ----------
+  if (location.hash.length > 1) decode(location.hash.slice(1));
+  if (!state.people.length) {
+    state.people = ["You", "Sam", "Priya", "Diego"].map(n => ({ id: uid(), name: n }));
+    state.tax = 8.75; state.tip = 20;
+    $("#tax").value = 8.75; $("#tip").value = 20;
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
